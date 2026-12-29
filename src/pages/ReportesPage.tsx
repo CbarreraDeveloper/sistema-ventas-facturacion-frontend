@@ -156,9 +156,21 @@ function Cargando({ error }: { error: string | null }) {
 
 function Ventas({ path }: { path: string }) {
   const { datos, error } = useReporte<ReporteVentas>(path)
+  const [busqueda, setBusqueda] = useState('')
+  const consulta = busqueda.trim().toLocaleUpperCase('es-PY')
+  const movimientos = (datos?.movimientos ?? []).filter(
+    (movimiento) =>
+      !consulta
+      || [movimiento.codigo, movimiento.descripcion, movimiento.cliente, movimiento.numero].some((valor) =>
+        (valor ?? '').toLocaleUpperCase('es-PY').includes(consulta),
+      ),
+  )
+  const paginacion = usePaginacion(movimientos)
   if (!datos) {
     return <Cargando error={error} />
   }
+  const costoDetalle = movimientos.reduce((suma, movimiento) => suma + movimiento.costo, 0)
+  const ventaDetalle = movimientos.reduce((suma, movimiento) => suma + movimiento.venta, 0)
   return (
     <>
       <div className="totales">
@@ -191,7 +203,29 @@ function Ventas({ path }: { path: string }) {
         IVA débito neto: 10 % Gs. {dinero(datos.iva10)} · 5 % Gs. {dinero(datos.iva5)}
         {datos.anuladas ? ` · ${datos.anuladas} factura(s) anulada(s) en el período, no suman` : ''}
       </p>
+      <div className="totales cuatro">
+        <div>
+          <span>Costo de compra</span>
+          <strong>{dinero(datos.costo)}</strong>
+        </div>
+        <div>
+          <span>Venta neta</span>
+          <strong>{dinero(datos.neto)}</strong>
+        </div>
+        <div>
+          <span>Margen</span>
+          <strong>{porcentaje(datos.margen)}</strong>
+        </div>
+        <div className="total">
+          <span>Ganancia</span>
+          <strong>{dinero(datos.ganancia)}</strong>
+        </div>
+      </div>
       <h3 className="bloque">Por día</h3>
+      <p className="ayuda">
+        El costo de compra es el que tenía cada producto al venderlo, multiplicado por la cantidad que salió del stock. Las devoluciones
+        restan de la venta y del costo.
+      </p>
       <div className="tabla-contenedor">
         <table className="tabla">
           <thead>
@@ -201,7 +235,9 @@ function Ventas({ path }: { path: string }) {
               <th className="numero">Contado</th>
               <th className="numero">Crédito</th>
               <th className="numero">Notas de crédito</th>
-              <th className="numero">Neto</th>
+              <th className="numero">Costo de compra</th>
+              <th className="numero">Venta neta</th>
+              <th className="numero">Ganancia</th>
             </tr>
           </thead>
           <tbody>
@@ -212,17 +248,89 @@ function Ventas({ path }: { path: string }) {
                 <td className="numero">{dinero(dia.contado)}</td>
                 <td className="numero">{dinero(dia.credito)}</td>
                 <td className="numero">{dinero(dia.notasCredito)}</td>
+                <td className="numero">{dinero(dia.costo)}</td>
                 <td className="numero">{dinero(dia.neto)}</td>
+                <td className={dia.ganancia < 0 ? 'numero falta' : 'numero'}>{dinero(dia.ganancia)}</td>
               </tr>
             ))}
             {datos.dias.length === 0 ? (
               <tr>
-                <td colSpan={6}>No hay ventas en el período.</td>
+                <td colSpan={8}>No hay ventas en el período.</td>
               </tr>
-            ) : null}
+            ) : (
+              <tr className="fila-total">
+                <td>Total</td>
+                <td className="numero">{datos.facturas}</td>
+                <td className="numero">{dinero(datos.contado)}</td>
+                <td className="numero">{dinero(datos.credito)}</td>
+                <td className="numero">{dinero(datos.notasCredito)}</td>
+                <td className="numero">{dinero(datos.costo)}</td>
+                <td className="numero">{dinero(datos.neto)}</td>
+                <td className={datos.ganancia < 0 ? 'numero falta' : 'numero'}>{dinero(datos.ganancia)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+      <h3 className="bloque">Detalle de productos vendidos</h3>
+      <label className="campo busqueda">
+        <span>Buscar</span>
+        <input value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Producto, cliente o número de factura" />
+      </label>
+      <div className="tabla-contenedor">
+        <table className="tabla ancha">
+          <thead>
+            <tr>
+              <th className="fecha">Fecha</th>
+              <th>Comprobante</th>
+              <th>Cliente</th>
+              <th>Producto</th>
+              <th className="numero">Cantidad</th>
+              <th className="numero">Costo unitario</th>
+              <th className="numero">Costo de compra</th>
+              <th className="numero">Precio unitario</th>
+              <th className="numero">Venta</th>
+              <th className="numero">Ganancia</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginacion.filas.map((movimiento) => (
+              <tr key={movimiento.id}>
+                <td className="fecha">{fecha(movimiento.fecha)}</td>
+                <td>
+                  {movimiento.tipo === 'FACTURA' ? movimiento.numero : `NC ${movimiento.numero}`}
+                </td>
+                <td>{movimiento.cliente}</td>
+                <td>
+                  {movimiento.codigo} · {movimiento.descripcion}
+                </td>
+                <td className="numero">
+                  {cantidad(movimiento.cantidad)} {movimiento.unidad ?? ''}
+                </td>
+                <td className="numero">{dinero(movimiento.costoUnitario)}</td>
+                <td className="numero">{dinero(movimiento.costo)}</td>
+                <td className="numero">{movimiento.cantidad === 0 ? '—' : dinero(movimiento.precioUnitario)}</td>
+                <td className="numero">{dinero(movimiento.venta)}</td>
+                <td className={movimiento.ganancia < 0 ? 'numero falta' : 'numero'}>{dinero(movimiento.ganancia)}</td>
+              </tr>
+            ))}
+            {movimientos.length === 0 ? (
+              <tr>
+                <td colSpan={10}>{consulta ? 'Ningún producto coincide con la búsqueda.' : 'No hay productos vendidos en el período.'}</td>
+              </tr>
+            ) : (
+              <tr className="fila-total">
+                <td colSpan={6}>{consulta ? 'Total de la búsqueda' : 'Total'}</td>
+                <td className="numero">{dinero(costoDetalle)}</td>
+                <td />
+                <td className="numero">{dinero(ventaDetalle)}</td>
+                <td className={ventaDetalle - costoDetalle < 0 ? 'numero falta' : 'numero'}>{dinero(ventaDetalle - costoDetalle)}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <ControlPaginacion paginacion={paginacion} />
       <h3 className="bloque">Por usuario</h3>
       <div className="tabla-contenedor">
         <table className="tabla">
