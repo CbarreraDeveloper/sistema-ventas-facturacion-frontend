@@ -848,8 +848,38 @@ export type ReporteVentas = {
   iva10: number
   iva5: number
   promedio: number
-  dias: { fecha: string; facturas: number; contado: number; credito: number; notasCredito: number; neto: number }[]
+  costo: number
+  ganancia: number
+  margen: number
+  dias: {
+    fecha: string
+    facturas: number
+    contado: number
+    credito: number
+    notasCredito: number
+    neto: number
+    costo: number
+    ganancia: number
+  }[]
   vendedores: { usuario: string; facturas: number; facturado: number; notasCredito: number; neto: number }[]
+  movimientos: MovimientoVenta[]
+}
+
+export type MovimientoVenta = {
+  id: number
+  fecha: string
+  tipo: string
+  numero: string
+  cliente: string
+  codigo: string
+  descripcion: string
+  unidad: string | null
+  cantidad: number
+  costoUnitario: number
+  costo: number
+  precioUnitario: number
+  venta: number
+  ganancia: number
 }
 
 export type ProductoVendido = {
